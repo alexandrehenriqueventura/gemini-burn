@@ -117,13 +117,15 @@ struct GeminiBurnWidgetView: View {
 
                 Spacer(minLength: 0)
 
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(alignment: .firstTextBaseline, spacing: 3) {
                             Text("\(entry.stats.today.reqs)")
-                                .font(.system(size: 28, weight: .semibold, design: .rounded))
+                                .font(.system(size: 26, weight: .semibold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(.primary)
+                                .minimumScaleFactor(0.65)
+                                .lineLimit(1)
                             Text("reqs")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -132,19 +134,25 @@ struct GeminiBurnWidgetView: View {
                             .font(.caption2)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
+                            .minimumScaleFactor(0.75)
+                            .lineLimit(1)
                     }
+                    .layoutPriority(1)
 
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 4)
 
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("\(entry.stats.pace.reqsHour) req/h")
                             .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
                             .foregroundStyle(.primary)
+                            .minimumScaleFactor(0.75)
+                            .lineLimit(1)
                         Text("\(entry.stats.today.tokensInFmt) in • \(entry.stats.today.tokensOutFmt) out")
                             .font(.caption2)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
+                            .minimumScaleFactor(0.7)
                             .lineLimit(1)
                     }
                 }
@@ -190,7 +198,7 @@ struct GeminiBurnWidgetView: View {
 
                 nativeChartBars(height: 36)
             }
-            .frame(width: 112)
+            .frame(width: 132)
         }
     }
 
@@ -329,7 +337,7 @@ struct GeminiBurnWidgetView: View {
         let days = entry.stats.sparkline
         let maxReqs = max(days.map(\.reqs).max() ?? 0, 10)
 
-        return HStack(alignment: .bottom, spacing: 6) {
+        return HStack(alignment: .bottom, spacing: 4) {
             if days.isEmpty {
                 Text("Sem histórico")
                     .font(.caption2)
@@ -348,6 +356,7 @@ struct GeminiBurnWidgetView: View {
                         Text(day.label)
                             .font(.system(size: 9, weight: day.isToday ? .semibold : .regular))
                             .foregroundStyle(day.isToday ? .primary : .secondary)
+                            .minimumScaleFactor(0.65)
                             .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity)

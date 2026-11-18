@@ -123,7 +123,7 @@ def parse_transcript_file(file_path: str, chars_per_tok: float = 4.0):
 
                 # Rastreamento de modelo especificado
                 if stype == "USER_INPUT" and "Model Selection" in content:
-                    match = re.search(r"Model Selection\` from .*? to (.*?)\.", content)
+                    match = re.search(r"Model Selection\` from .*? to ([^\n]+?)\.(?:\s|$)", content)
                     if match:
                         mod = match.group(1).strip()
                         models_found[mod] = models_found.get(mod, 0) + 1

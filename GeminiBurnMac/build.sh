@@ -50,7 +50,7 @@ compile_arch() {
         -emit-executable -parse-as-library \
         -o "$out_bin" \
         "$PROJECT_DIR/Sources/$MODULE_NAME"/*.swift \
-        -framework Cocoa -framework WebKit -framework WidgetKit
+        -framework Cocoa -framework WidgetKit
 }
 
 compile_widget_arch() {
@@ -124,6 +124,34 @@ if [ "$INSTALL_APP" = true ]; then
     cp -R "$APP_BUNDLE" "/Applications/$APP_NAME.app"
     TARGET_APP="/Applications/$APP_NAME.app"
     echo "✅ Installed to $TARGET_APP"
+
+    LAUNCH_AGENT_DIR="$HOME/Library/LaunchAgents"
+    LAUNCH_AGENT_PLIST="$LAUNCH_AGENT_DIR/com.geminiburn.mac.plist"
+    mkdir -p "$LAUNCH_AGENT_DIR"
+    cat > "$LAUNCH_AGENT_PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.geminiburn.mac</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Applications/gemini-burn.app/Contents/MacOS/gemini-burn</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>
+PLIST
+    GUI_UID="$(id -u)"
+    launchctl bootout "gui/$GUI_UID/com.geminiburn.mac" 2>/dev/null || true
+    launchctl bootstrap "gui/$GUI_UID" "$LAUNCH_AGENT_PLIST" 2>/dev/null || true
+    echo "✅ LaunchAgent configured: $LAUNCH_AGENT_PLIST"
 fi
 
 TARGET_WIDGET="$TARGET_APP/Contents/PlugIns/$WIDGET_NAME.appex"
