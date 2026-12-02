@@ -8,12 +8,99 @@ struct StatsResponse: Codable {
     let week: WeekStats
     let pace: PaceStats
     let session: SessionStats
+    let contextWindow: ContextWindowStats?
+    let quotas: QuotasStats?
+    let performance: PerformanceStats?
     let sparkline: [SparklineDay]
 
     enum CodingKeys: String, CodingKey {
         case status
         case updatedAt = "updated_at"
-        case today, week, pace, session, sparkline
+        case today, week, pace, session
+        case contextWindow = "context_window"
+        case quotas, performance, sparkline
+    }
+}
+
+struct ContextWindowStats: Codable {
+    let used: Int
+    let usedFmt: String
+    let limit: Int
+    let limitFmt: String
+    let pct: Double
+    let cacheReadFmt: String
+    let cacheHitPct: Double
+    let breakdown: ContextBreakdown
+
+    enum CodingKeys: String, CodingKey {
+        case used, limit, pct, breakdown
+        case usedFmt = "used_fmt"
+        case limitFmt = "limit_fmt"
+        case cacheReadFmt = "cache_read_fmt"
+        case cacheHitPct = "cache_hit_pct"
+    }
+}
+
+struct ContextBreakdown: Codable {
+    let assistant: Int
+    let assistantFmt: String
+    let toolResults: Int
+    let toolResultsFmt: String
+    let userInput: Int
+    let userInputFmt: String
+    let system: Int
+    let systemFmt: String
+
+    enum CodingKeys: String, CodingKey {
+        case assistant, system
+        case assistantFmt = "assistant_fmt"
+        case toolResults = "tool_results"
+        case toolResultsFmt = "tool_results_fmt"
+        case userInput = "user_input"
+        case userInputFmt = "user_input_fmt"
+        case systemFmt = "system_fmt"
+    }
+}
+
+struct QuotasStats: Codable {
+    let fiveHour: QuotaWindow
+    let weekly: QuotaWindow
+
+    enum CodingKeys: String, CodingKey {
+        case fiveHour = "five_hour"
+        case weekly
+    }
+}
+
+struct QuotaWindow: Codable {
+    let reqs: Int
+    let tokens: Int
+    let tokensFmt: String
+    let costUsd: Double
+    let pct: Double
+    let resetsIn: String
+
+    enum CodingKeys: String, CodingKey {
+        case reqs, tokens, pct
+        case tokensFmt = "tokens_fmt"
+        case costUsd = "cost_usd"
+        case resetsIn = "resets_in"
+    }
+}
+
+struct PerformanceStats: Codable {
+    let outputSpeedTokS: Double
+    let avgSpeedTokS: Double
+    let stepCostUsd: Double
+    let todayCostUsd: Double
+    let stepsCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case outputSpeedTokS = "output_speed_tok_s"
+        case avgSpeedTokS = "avg_speed_tok_s"
+        case stepCostUsd = "step_cost_usd"
+        case todayCostUsd = "today_cost_usd"
+        case stepsCount = "steps_count"
     }
 }
 
@@ -100,6 +187,21 @@ struct BurnEntry: TimelineEntry {
             week: WeekStats(reqs: 410, totalTokensFmt: "3.42M"),
             pace: PaceStats(reqsHour: 24, tokensHourFmt: "210K", label: "Ativo ⚡", paceClass: "active"),
             session: SessionStats(activeConvShort: "497ad1b2...", model: "Gemini 3.8 Flash", toolsCount: 1280, lastActive: "agora"),
+            contextWindow: ContextWindowStats(
+                used: 295200, usedFmt: "295.2K", limit: 512000, limitFmt: "512.0K", pct: 57.7,
+                cacheReadFmt: "210.4K", cacheHitPct: 71.3,
+                breakdown: ContextBreakdown(
+                    assistant: 192600, assistantFmt: "192.6K",
+                    toolResults: 55100, toolResultsFmt: "55.1K",
+                    userInput: 29900, userInputFmt: "29.9K",
+                    system: 17600, systemFmt: "17.6K"
+                )
+            ),
+            quotas: QuotasStats(
+                fiveHour: QuotaWindow(reqs: 48, tokens: 5500000, tokensFmt: "5.50M", costUsd: 3.54, pct: 13.2, resetsIn: "4h 0m"),
+                weekly: QuotaWindow(reqs: 410, tokens: 17500000, tokensFmt: "17.50M", costUsd: 9.53, pct: 8.7, resetsIn: "6d 2h")
+            ),
+            performance: PerformanceStats(outputSpeedTokS: 52.4, avgSpeedTokS: 148.2, stepCostUsd: 0.018, todayCostUsd: 1.42, stepsCount: 179),
             sparkline: [
                 SparklineDay(date: "d1", label: "Qui", reqs: 80, tokensFmt: "640K", isToday: false),
                 SparklineDay(date: "d2", label: "Sex", reqs: 45, tokensFmt: "320K", isToday: false),
@@ -122,6 +224,9 @@ struct BurnEntry: TimelineEntry {
             week: WeekStats(reqs: 0, totalTokensFmt: "0"),
             pace: PaceStats(reqsHour: 0, tokensHourFmt: "0", label: "Offline", paceClass: "idle"),
             session: SessionStats(activeConvShort: "idle", model: "Abra o Gemini Burn", toolsCount: 0, lastActive: "offline"),
+            contextWindow: nil,
+            quotas: nil,
+            performance: nil,
             sparkline: []
         ),
         isConnected: false

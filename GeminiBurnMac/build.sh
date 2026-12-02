@@ -150,6 +150,7 @@ if [ "$INSTALL_APP" = true ]; then
 PLIST
     GUI_UID="$(id -u)"
     launchctl bootout "gui/$GUI_UID/com.geminiburn.mac" 2>/dev/null || true
+    sleep 1
     launchctl bootstrap "gui/$GUI_UID" "$LAUNCH_AGENT_PLIST" 2>/dev/null || true
     echo "✅ LaunchAgent configured: $LAUNCH_AGENT_PLIST"
 fi

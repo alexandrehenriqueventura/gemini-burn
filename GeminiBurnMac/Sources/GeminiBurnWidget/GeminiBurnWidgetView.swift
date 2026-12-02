@@ -29,6 +29,10 @@ struct GeminiBurnWidgetView: View {
                 smallView
             case .systemMedium:
                 mediumView
+            case .systemLarge:
+                largeView
+            case .systemExtraLarge:
+                extraLargeView
             default:
                 largeView
             }
@@ -205,9 +209,9 @@ struct GeminiBurnWidgetView: View {
     // MARK: - Large Widget
 
     private var largeView: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 7) {
             // Header
-            HStack {
+            HStack(spacing: 6) {
                 HStack(spacing: 5) {
                     Image(systemName: "flame.fill")
                         .font(.subheadline.weight(.semibold))
@@ -218,116 +222,391 @@ struct GeminiBurnWidgetView: View {
                         .foregroundStyle(.primary)
                 }
                 Spacer()
+                if let perf = entry.stats.performance {
+                    Text("Steps \(perf.stepsCount)")
+                        .font(.caption2.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.quaternary.opacity(0.6), in: Capsule())
+                }
                 Text(entry.isConnected ? cleanPaceText : "Offline")
-                    .font(.caption.weight(.medium))
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(statusColor)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(statusColor.opacity(0.14), in: Capsule())
             }
 
-            // Today Hero Section
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("\(entry.stats.today.reqs)")
-                                .font(.system(size: 32, weight: .semibold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(.primary)
-                            Text("reqs hoje")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Text("\(entry.stats.today.totalTokensFmt) tokens (\(entry.stats.today.tokensInFmt) in • \(entry.stats.today.tokensOutFmt) out)")
-                            .font(.caption2)
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer()
-
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("\(entry.stats.pace.reqsHour)/h")
-                            .font(.title3.weight(.semibold))
+            // Today + Speed/Cost KPIs
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text("\(entry.stats.today.reqs)")
+                            .font(.system(size: 26, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(.primary)
-                        Text("\(String(format: "%.1f", entry.stats.today.pct))%")
+                        Text("reqs hoje")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("\(entry.stats.today.totalTokensFmt) (\(entry.stats.today.tokensInFmt) in • \(entry.stats.today.tokensOutFmt) out)")
+                        .font(.system(size: 10))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .minimumScaleFactor(0.8)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                VStack(alignment: .trailing, spacing: 1) {
+                    if let perf = entry.stats.performance {
+                        Text("\(String(format: "%.1f", perf.outputSpeedTokS)) tok/s")
                             .font(.caption.weight(.semibold))
                             .monospacedDigit()
+                            .foregroundStyle(.blue)
+                        Text("$\(String(format: "%.2f", perf.todayCostUsd)) • \(Int(entry.stats.today.pct.rounded()))%")
+                            .font(.system(size: 10, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(statusColor)
+                    } else {
+                        Text("\(entry.stats.pace.reqsHour)/h")
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                        Text("\(String(format: "%.1f", entry.stats.today.pct))%")
+                            .font(.caption2.weight(.semibold))
                             .foregroundStyle(statusColor)
                     }
                 }
+            }
 
-                ProgressView(value: min(max(entry.stats.today.pct, 0), 100), total: 100)
-                    .tint(statusColor)
-                    .widgetAccentable()
+            // Context Window Section
+            if let ctx = entry.stats.contextWindow {
+                Divider()
+                contextWindowSection(ctx: ctx, compact: true)
+            }
+
+            // Quotas Section (5h & Weekly)
+            if let quotas = entry.stats.quotas {
+                Divider()
+                VStack(alignment: .leading, spacing: 5) {
+                    quotaRow(title: "5h (Gemini)", window: quotas.fiveHour, compact: true)
+                    quotaRow(title: "Semanal", window: quotas.weekly, compact: true)
+                }
             }
 
             Divider()
 
-            // Secondary Metrics Row
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Label("Semana", systemImage: "calendar")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Text("\(entry.stats.week.reqs) reqs")
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                    Text("\(entry.stats.week.totalTokensFmt) tokens")
-                        .font(.caption2)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Label("Ferramentas", systemImage: "wrench.and.screwdriver")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Text("\(entry.stats.session.toolsCount)")
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                    Text("última: \(entry.stats.session.lastActive)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            Divider()
-
-            // 7-Day Chart
-            VStack(alignment: .leading, spacing: 6) {
+            // Compact 7-Day Chart
+            VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text("Últimos 7 dias")
-                        .font(.caption2.weight(.medium))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    let maxReqs = max(entry.stats.sparkline.map(\.reqs).max() ?? 0, 10)
-                    Text("pico: \(maxReqs)")
-                        .font(.caption2)
+                    Text("\(entry.stats.week.reqs) reqs • \(entry.stats.week.totalTokensFmt)")
+                        .font(.system(size: 10))
                         .monospacedDigit()
                         .foregroundStyle(.tertiary)
                 }
-                nativeChartBars(height: 52)
+                nativeChartBars(height: 26)
             }
-
-            Spacer(minLength: 0)
 
             // Footer
             HStack {
                 Label(entry.stats.session.model, systemImage: "cpu")
-                    .font(.caption2)
+                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
                 Text(entry.stats.updatedAt)
-                    .font(.caption2)
+                    .font(.system(size: 10))
                     .monospacedDigit()
                     .foregroundStyle(.tertiary)
             }
+        }
+    }
+
+    // MARK: - Extra Large Widget (Desktop Dashboard)
+
+    private var extraLargeView: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Top Bar
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "flame.fill")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(statusColor)
+                        .widgetAccentable()
+                    Text("Gemini Burn")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text("• \(entry.stats.session.activeConvShort)")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                if let perf = entry.stats.performance {
+                    Label("Steps (\(perf.stepsCount))", systemImage: "list.bullet.rectangle")
+                        .font(.caption.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(.quaternary.opacity(0.6), in: Capsule())
+                }
+
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(entry.isConnected ? .green : .secondary)
+                        .frame(width: 6, height: 6)
+                    Text(entry.isConnected ? "Monitoring" : "Offline")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(entry.isConnected ? .green : .secondary)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background((entry.isConnected ? Color.green : Color.secondary).opacity(0.14), in: Capsule())
+
+                Text(entry.stats.updatedAt)
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.tertiary)
+            }
+
+            // 4 KPI Cards Row
+            HStack(spacing: 8) {
+                let perf = entry.stats.performance
+                kpiTile(
+                    title: "Output Speed",
+                    value: perf != nil ? "\(String(format: "%.1f", perf!.outputSpeedTokS))" : "\(entry.stats.pace.reqsHour)",
+                    unit: perf != nil ? "tok/s" : "req/h",
+                    accent: .red
+                )
+                kpiTile(
+                    title: "Avg Speed",
+                    value: perf != nil ? "\(String(format: "%.1f", perf!.avgSpeedTokS))" : "\(entry.stats.today.reqs)",
+                    unit: perf != nil ? "tok/s" : "reqs",
+                    accent: .blue
+                )
+                kpiTile(
+                    title: "Step Cost",
+                    value: perf != nil ? "$\(String(format: "%.3f", perf!.stepCostUsd))" : entry.stats.today.totalTokensFmt,
+                    unit: perf != nil ? "hoje $\(String(format: "%.2f", perf!.todayCostUsd))" : "tokens",
+                    accent: .primary
+                )
+                kpiTile(
+                    title: "Cota Diária",
+                    value: "\(entry.stats.today.reqs)/\(entry.stats.today.limit)",
+                    unit: "\(String(format: "%.1f", entry.stats.today.pct))%",
+                    accent: statusColor
+                )
+            }
+
+            // Main 2-Column Body
+            HStack(alignment: .top, spacing: 14) {
+                // Left: Context Window
+                VStack(alignment: .leading, spacing: 8) {
+                    if let ctx = entry.stats.contextWindow {
+                        contextWindowSection(ctx: ctx, compact: false)
+                    } else {
+                        Text("Aguardando sessão ativa...")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    HStack(spacing: 10) {
+                        Label(entry.stats.session.model, systemImage: "cpu")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer()
+                        Label("\(entry.stats.session.toolsCount) tools", systemImage: "wrench.and.screwdriver")
+                            .font(.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+                Divider()
+
+                // Right: Available Quotas + 7-Day Chart
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Quotas Disponíveis")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Text("Google AI")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if let quotas = entry.stats.quotas {
+                        quotaRow(title: "5h (Gemini)", window: quotas.fiveHour, compact: false)
+                        quotaRow(title: "Semanal (Gemini)", window: quotas.weekly, compact: false)
+                    }
+
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Últimos 7 dias")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            let maxReqs = max(entry.stats.sparkline.map(\.reqs).max() ?? 0, 10)
+                            Text("pico: \(maxReqs) reqs")
+                                .font(.caption2)
+                                .monospacedDigit()
+                                .foregroundStyle(.tertiary)
+                        }
+                        nativeChartBars(height: 36)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+    }
+
+    // MARK: - Shared Telemetry Subviews
+
+    private func kpiTile(title: String, value: String, unit: String, accent: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value)
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(accent)
+                    .minimumScaleFactor(0.75)
+                    .lineLimit(1)
+                Text(unit)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func contextWindowSection(ctx: ContextWindowStats, compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 5 : 7) {
+            HStack {
+                HStack(spacing: 4) {
+                    Image(systemName: "square.stack.3d.up")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.blue)
+                    Text("Context Window")
+                        .font(compact ? .caption2.weight(.semibold) : .caption.weight(.semibold))
+                        .foregroundStyle(.primary)
+                }
+                Spacer()
+                Text("\(ctx.usedFmt) / \(ctx.limitFmt) (\(String(format: "%.1f", ctx.pct))%)")
+                    .font(compact ? .system(size: 10, weight: .medium) : .caption2.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+
+            segmentedContextBar(ctx: ctx)
+
+            let b = ctx.breakdown
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    breakdownRow(color: .blue, label: "Assistant", value: b.assistantFmt)
+                    breakdownRow(color: .teal, label: "Tool Results", value: b.toolResultsFmt)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    breakdownRow(color: .purple, label: "User Input", value: b.userInputFmt)
+                    breakdownRow(color: .orange, label: "Cache Hit", value: "\(String(format: "%.0f", ctx.cacheHitPct))%")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func segmentedContextBar(ctx: ContextWindowStats) -> some View {
+        let total = max(Double(ctx.limit), 1)
+        let b = ctx.breakdown
+        let segments: [(Double, Color)] = [
+            (Double(b.assistant) / total, .blue),
+            (Double(b.toolResults) / total, .teal),
+            (Double(b.userInput) / total, .purple),
+            (Double(b.system) / total, .orange)
+        ]
+
+        return GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(.quaternary)
+                HStack(spacing: 1) {
+                    ForEach(Array(segments.enumerated()), id: \.offset) { _, seg in
+                        let w = max(0, geo.size.width * CGFloat(min(1.0, seg.0)))
+                        if w > 0.5 {
+                            Rectangle()
+                                .fill(seg.1)
+                                .frame(width: w)
+                        }
+                    }
+                }
+                .clipShape(Capsule())
+            }
+        }
+        .frame(height: 6)
+    }
+
+    private func breakdownRow(color: Color, label: String, value: String) -> some View {
+        HStack(spacing: 5) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(color)
+                .frame(width: 6, height: 6)
+            Text(label)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 2)
+            Text(value)
+                .font(.system(size: 10, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+        }
+    }
+
+    private func quotaRow(title: String, window: QuotaWindow, compact: Bool) -> some View {
+        let barColor: Color = window.pct >= 80 ? .red : (window.pct >= 50 ? .orange : .blue)
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text("\(title) • \(window.tokensFmt) ($\(String(format: "%.2f", window.costUsd)))")
+                    .font(.system(size: compact ? 10 : 11, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text("Reset \(window.resetsIn) • \(String(format: "%.1f", window.pct))%")
+                    .font(.system(size: compact ? 9 : 10))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            ProgressView(value: min(max(window.pct, 0), 100), total: 100)
+                .tint(barColor)
+                .scaleEffect(x: 1, y: 0.75, anchor: .center)
         }
     }
 

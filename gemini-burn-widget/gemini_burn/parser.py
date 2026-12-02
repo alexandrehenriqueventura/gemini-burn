@@ -19,6 +19,9 @@ CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 DEFAULT_CONFIG = {
     "daily_request_limit": 500,
     "daily_token_limit": 50_000_000,
+    "context_window_limit": 512_000,
+    "five_hour_token_limit": 40_000_000,
+    "weekly_token_limit": 200_000_000,
     "refresh_interval_sec": 5,
     "always_on_top": True,
     "chars_per_token": 4.0,
@@ -48,10 +51,15 @@ def load_config() -> Dict[str, Any]:
         pass
     return DEFAULT_CONFIG.copy()
 
+ALLOWED_CONFIG_KEYS = set(DEFAULT_CONFIG.keys()) | {"pinned"}
+
+
 def save_config(new_cfg: Dict[str, Any]):
     os.makedirs(CONFIG_DIR, exist_ok=True)
     cfg = load_config()
-    cfg.update(new_cfg)
+    if isinstance(new_cfg, dict):
+        filtered = {k: v for k, v in new_cfg.items() if k in ALLOWED_CONFIG_KEYS}
+        cfg.update(filtered)
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
     return cfg
@@ -65,6 +73,19 @@ def format_tokens(n: int) -> str:
     if n >= 1_000:
         return f"{n / 1_000:.1f}K"
     return str(n)
+
+
+def format_reset_countdown(td: timedelta) -> str:
+    """Formata tempo restante para reset de janela (ex: 4h 12m ou 6d 2h)."""
+    total_secs = max(0, int(td.total_seconds()))
+    days = total_secs // 86400
+    hours = (total_secs % 86400) // 3600
+    mins = (total_secs % 3600) // 60
+    if days > 0:
+        return f"{days}d {hours}h"
+    if hours > 0:
+        return f"{hours}h {mins}m"
+    return f"{mins}m"
 
 def get_time_ago(dt: datetime) -> str:
     """Gera texto amigável de tempo decorrido em português."""
@@ -103,6 +124,13 @@ def parse_transcript_file(file_path: str, chars_per_tok: float = 4.0):
     models_found = {}
     accumulated_chars = 0
     latest_event_dt = None
+    steps_count = 0
+    latest_context_tokens = 0
+    latest_cache_read = 0
+    latest_step_cost = 0.0
+    cat_chars = {"assistant": 0, "tool_results": 0, "user_input": 0, "system": 0}
+    speed_samples = []
+    prev_dt = None
 
     try:
         with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
@@ -114,12 +142,22 @@ def parse_transcript_file(file_path: str, chars_per_tok: float = 4.0):
                 except Exception:
                     continue
 
+                steps_count += 1
                 stype = row.get("type")
                 source = row.get("source")
                 content = row.get("content") or ""
                 thinking = row.get("thinking") or ""
                 c_len = len(content) + len(thinking)
                 accumulated_chars += c_len
+
+                if stype == "PLANNER_RESPONSE":
+                    cat_chars["assistant"] += c_len
+                elif stype == "USER_INPUT":
+                    cat_chars["user_input"] += c_len
+                elif stype == "SYSTEM_MESSAGE":
+                    cat_chars["system"] += c_len
+                else:
+                    cat_chars["tool_results"] += c_len
 
                 # Rastreamento de modelo especificado
                 if stype == "USER_INPUT" and "Model Selection" in content:
@@ -131,34 +169,55 @@ def parse_transcript_file(file_path: str, chars_per_tok: float = 4.0):
                 # Ferramentas executadas pelo agente
                 if source == "MODEL" and stype not in ("PLANNER_RESPONSE",):
                     tools_count += 1
+                elif stype == "PLANNER_RESPONSE" and isinstance(row.get("tool_calls"), list):
+                    tools_count += len(row["tool_calls"])
+
+                row_dt = None
+                cat = row.get("created_at")
+                if cat:
+                    try:
+                        row_dt = datetime.fromisoformat(cat.replace("Z", "+00:00")).astimezone()
+                    except Exception:
+                        row_dt = None
 
                 # Cada resposta do planejador é uma requisição enviada ao Gemini
-                if stype == "PLANNER_RESPONSE":
-                    cat = row.get("created_at")
-                    if cat:
-                        try:
-                            # Converte UTC para horário local da máquina
-                            dt_utc = datetime.fromisoformat(cat.replace("Z", "+00:00"))
-                            dt_local = dt_utc.astimezone()
-                            if latest_event_dt is None or dt_local > latest_event_dt:
-                                latest_event_dt = dt_local
+                if stype == "PLANNER_RESPONSE" and row_dt is not None:
+                    dt_local = row_dt
+                    if latest_event_dt is None or dt_local > latest_event_dt:
+                        latest_event_dt = dt_local
 
-                            # Se o log já contém tokens exatos reportados pelo Antigravity, usa-os
-                            if "input_tokens" in row and row["input_tokens"] is not None:
-                                in_tokens = int(row.get("input_tokens") or 0)
-                                out_tokens = int(row.get("output_tokens") or 0)
-                            else:
-                                in_tokens = int(accumulated_chars / chars_per_tok)
-                                out_tokens = int(c_len / chars_per_tok)
+                    # Se o log já contém tokens exatos reportados pelo Antigravity, usa-os
+                    if "input_tokens" in row and row["input_tokens"] is not None:
+                        in_tokens = int(row.get("input_tokens") or 0)
+                        out_tokens = int(row.get("output_tokens") or 0)
+                    else:
+                        in_tokens = int(accumulated_chars / chars_per_tok)
+                        out_tokens = int(c_len / chars_per_tok)
 
-                            events.append({
-                                "dt": dt_local,
-                                "tokens_in": in_tokens,
-                                "tokens_out": out_tokens,
-                                "total_tokens": in_tokens + out_tokens
-                            })
-                        except Exception:
-                            pass
+                    cache_read = int(row.get("cache_read_tokens") or 0)
+                    total_in = in_tokens + cache_read
+                    latest_context_tokens = total_in + out_tokens
+                    latest_cache_read = cache_read
+
+                    step_cost = (in_tokens * 0.30 + cache_read * 0.03 + out_tokens * 2.50) / 1_000_000.0
+                    latest_step_cost = step_cost
+
+                    if prev_dt is not None and out_tokens > 0:
+                        elapsed = (dt_local - prev_dt).total_seconds()
+                        if 0.4 <= elapsed <= 120.0:
+                            speed_samples.append(out_tokens / elapsed)
+
+                    events.append({
+                        "dt": dt_local,
+                        "tokens_in": total_in,
+                        "tokens_out": out_tokens,
+                        "cache_read": cache_read,
+                        "total_tokens": total_in + out_tokens,
+                        "cost_usd": step_cost
+                    })
+
+                if row_dt is not None:
+                    prev_dt = row_dt
     except Exception:
         pass
 
@@ -166,7 +225,13 @@ def parse_transcript_file(file_path: str, chars_per_tok: float = 4.0):
         "events": events,
         "tools_count": tools_count,
         "models": models_found,
-        "latest_dt": latest_event_dt
+        "latest_dt": latest_event_dt,
+        "steps_count": steps_count,
+        "latest_context_tokens": latest_context_tokens,
+        "latest_cache_read": latest_cache_read,
+        "latest_step_cost": latest_step_cost,
+        "cat_chars": cat_chars,
+        "speed_samples": speed_samples
     }
 
     _FILE_CACHE[file_path] = {
@@ -214,12 +279,28 @@ def collect_metrics() -> Dict[str, Any]:
     all_models = {}
     total_tools = 0
     active_conv_id = None
+    active_parsed = None
     latest_activity_dt = None
 
     now_local = datetime.now().astimezone()
     one_hour_ago = now_local - timedelta(hours=1)
+    five_hours_ago = now_local - timedelta(hours=5)
     reqs_last_hour = 0
     tokens_last_hour = 0
+    five_h_reqs = 0
+    five_h_tokens = 0
+    five_h_cost = 0.0
+    oldest_5h_dt = None
+    today_cost = 0.0
+    weekly_cost = 0.0
+    all_speed_samples = []
+
+    context_limit = int(config.get("context_window_limit", 512_000))
+    five_h_token_limit = int(config.get("five_hour_token_limit", 40_000_000))
+    weekly_token_limit = int(config.get("weekly_token_limit", 200_000_000))
+    start_of_week_dt = (now_local - timedelta(days=now_local.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
 
     # Processar dados de cada conversa
     for conv_id, t_file in conv_map.items():
@@ -233,15 +314,30 @@ def collect_metrics() -> Dict[str, Any]:
             if latest_activity_dt is None or parsed["latest_dt"] > latest_activity_dt:
                 latest_activity_dt = parsed["latest_dt"]
                 active_conv_id = conv_id
+                active_parsed = parsed
 
         for ev in parsed["events"]:
             dt = ev["dt"]
             d_str = dt.strftime("%Y-%m-%d")
             w_str = dt.strftime("%Y-W%W")
+            ev_cost = ev.get("cost_usd", 0.0)
 
             if dt >= one_hour_ago:
                 reqs_last_hour += 1
                 tokens_last_hour += ev["total_tokens"]
+
+            if dt >= five_hours_ago:
+                five_h_reqs += 1
+                five_h_tokens += ev["total_tokens"]
+                five_h_cost += ev_cost
+                if oldest_5h_dt is None or dt < oldest_5h_dt:
+                    oldest_5h_dt = dt
+
+            if dt.date() == now_local.date():
+                today_cost += ev_cost
+
+            if dt >= start_of_week_dt:
+                weekly_cost += ev_cost
 
             if d_str not in daily_map:
                 daily_map[d_str] = {"reqs": 0, "tokens_in": 0, "tokens_out": 0}
@@ -254,6 +350,8 @@ def collect_metrics() -> Dict[str, Any]:
             weekly_map[w_str]["reqs"] += 1
             weekly_map[w_str]["tokens_in"] += ev["tokens_in"]
             weekly_map[w_str]["tokens_out"] += ev["tokens_out"]
+
+        all_speed_samples.extend(parsed.get("speed_samples", []))
 
     # 2. Mesclar dados de chamadas manuais/avulsas do SQLite
     try:
@@ -338,6 +436,32 @@ def collect_metrics() -> Dict[str, Any]:
 
     time_ago_str = get_time_ago(latest_activity_dt) if latest_activity_dt else "nenhuma"
 
+    # 5. Context Window da sessão ativa
+    ctx_used = active_parsed["latest_context_tokens"] if active_parsed else 0
+    ctx_cache_read = active_parsed["latest_cache_read"] if active_parsed else 0
+    ctx_pct = min(100.0, round((ctx_used / max(1, context_limit)) * 100, 1))
+    cat_c = active_parsed["cat_chars"] if active_parsed else {"assistant": 0, "tool_results": 0, "user_input": 0, "system": 0}
+    total_cat_c = max(1, sum(cat_c.values()))
+    ctx_assistant = int(round(ctx_used * (cat_c["assistant"] / total_cat_c)))
+    ctx_tools = int(round(ctx_used * (cat_c["tool_results"] / total_cat_c)))
+    ctx_user = int(round(ctx_used * (cat_c["user_input"] / total_cat_c)))
+    ctx_system = max(0, ctx_used - ctx_assistant - ctx_tools - ctx_user)
+
+    # 6. Quotas (Janela 5h e Semanal)
+    five_h_pct = min(100.0, round((five_h_tokens / max(1, five_h_token_limit)) * 100, 1))
+    weekly_tok_pct = min(100.0, round((w_total / max(1, weekly_token_limit)) * 100, 1))
+    five_h_reset_td = (oldest_5h_dt + timedelta(hours=5) - now_local) if oldest_5h_dt else timedelta(hours=5)
+    next_monday_dt = start_of_week_dt + timedelta(days=7)
+    weekly_reset_td = next_monday_dt - now_local
+
+    # 7. Performance e Custo
+    active_speeds = active_parsed.get("speed_samples", []) if active_parsed else []
+    output_speed = round(active_speeds[-1], 1) if active_speeds else 0.0
+    avg_speed = round(sum(all_speed_samples) / len(all_speed_samples), 1) if all_speed_samples else 0.0
+    step_cost = round(active_parsed.get("latest_step_cost", 0.0), 3) if active_parsed else 0.0
+    steps_count = active_parsed.get("steps_count", 0) if active_parsed else 0
+    cache_hit_pct = round((ctx_cache_read / max(1, ctx_used)) * 100, 1) if ctx_used > 0 else 0.0
+
     metrics_result = {
         "status": "connected",
         "updated_at": now_local.strftime("%H:%M:%S"),
@@ -369,6 +493,50 @@ def collect_metrics() -> Dict[str, Any]:
             "model": model_name,
             "tools_count": total_tools,
             "last_active": time_ago_str
+        },
+        "context_window": {
+            "used": ctx_used,
+            "used_fmt": format_tokens(ctx_used),
+            "limit": context_limit,
+            "limit_fmt": format_tokens(context_limit),
+            "pct": ctx_pct,
+            "cache_read_fmt": format_tokens(ctx_cache_read),
+            "cache_hit_pct": cache_hit_pct,
+            "breakdown": {
+                "assistant": ctx_assistant,
+                "assistant_fmt": format_tokens(ctx_assistant),
+                "tool_results": ctx_tools,
+                "tool_results_fmt": format_tokens(ctx_tools),
+                "user_input": ctx_user,
+                "user_input_fmt": format_tokens(ctx_user),
+                "system": ctx_system,
+                "system_fmt": format_tokens(ctx_system)
+            }
+        },
+        "quotas": {
+            "five_hour": {
+                "reqs": five_h_reqs,
+                "tokens": five_h_tokens,
+                "tokens_fmt": format_tokens(five_h_tokens),
+                "cost_usd": round(five_h_cost, 2),
+                "pct": five_h_pct,
+                "resets_in": format_reset_countdown(five_h_reset_td)
+            },
+            "weekly": {
+                "reqs": w_reqs,
+                "tokens": w_total,
+                "tokens_fmt": format_tokens(w_total),
+                "cost_usd": round(weekly_cost, 2),
+                "pct": weekly_tok_pct,
+                "resets_in": format_reset_countdown(weekly_reset_td)
+            }
+        },
+        "performance": {
+            "output_speed_tok_s": output_speed,
+            "avg_speed_tok_s": avg_speed,
+            "step_cost_usd": step_cost,
+            "today_cost_usd": round(today_cost, 2),
+            "steps_count": steps_count
         },
         "sparkline": last_7_days,
         "config": config

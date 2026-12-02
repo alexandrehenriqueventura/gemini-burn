@@ -10,6 +10,7 @@ import time
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from typing import Optional
+from urllib.parse import urlparse
 
 from . import parser, tracker
 
@@ -25,19 +26,36 @@ class GeminiBurnHandler(BaseHTTPRequestHandler):
         # Silencia logs barulhentos no console padrão para manter a saída limpa
         pass
 
+    def _is_local_origin(self, origin: Optional[str]) -> bool:
+        if not origin:
+            return True
+        parsed = urlparse(origin)
+        return parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost")
+
+    def _send_cors_headers(self):
+        origin = self.headers.get("Origin")
+        if origin and self._is_local_origin(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+
     def send_json(self, data: dict, status: int = 200):
         body = json.dumps(data).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._send_cors_headers()
         self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
         self.end_headers()
         self.wfile.write(body)
 
     def do_OPTIONS(self):
+        origin = self.headers.get("Origin")
+        if origin and not self._is_local_origin(origin):
+            self.send_response(403)
+            self.end_headers()
+            return
         self.send_response(200)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._send_cors_headers()
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
@@ -66,7 +84,12 @@ class GeminiBurnHandler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
-        content_length = int(self.headers.get("Content-Length", 0))
+        origin = self.headers.get("Origin")
+        if origin and not self._is_local_origin(origin):
+            self.send_json({"status": "forbidden"}, status=403)
+            return
+
+        content_length = min(65536, max(0, int(self.headers.get("Content-Length", 0))))
         post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
         
         try:
