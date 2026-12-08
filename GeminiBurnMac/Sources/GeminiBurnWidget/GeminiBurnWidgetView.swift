@@ -13,6 +13,17 @@ struct GeminiBurnWidgetView: View {
         return .green
     }
 
+    private var selectedHistoryDay: SparklineDay? {
+        guard let sel = entry.stats.selectedDay, !sel.isEmpty else { return nil }
+        return entry.stats.sparkline.first { $0.date == sel && !$0.isToday }
+    }
+
+    private func quotaColor(for pct: Double) -> Color {
+        if pct >= 70 { return .red }
+        if pct >= 50 { return .orange }
+        return .green
+    }
+
     private var cleanPaceText: String {
         let raw = entry.stats.pace.label
         return raw
@@ -302,14 +313,26 @@ struct GeminiBurnWidgetView: View {
             // Compact 7-Day Chart
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
-                    Text("Últimos 7 dias")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(entry.stats.week.reqs) reqs • \(entry.stats.week.totalTokensFmt)")
-                        .font(.system(size: 10))
-                        .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                    if let hist = selectedHistoryDay {
+                        Text("\(hist.label) \(hist.dateShort ?? "")")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.blue)
+                        Spacer()
+                        Text("\(hist.reqs) reqs • \(hist.tokensFmt) • $\(String(format: "%.2f", hist.costUsd ?? 0))")
+                            .font(.system(size: 10, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(.blue)
+                            .lineLimit(1)
+                    } else {
+                        Text("Últimos 7 dias")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(entry.stats.week.reqs) reqs • \(entry.stats.week.totalTokensFmt)")
+                            .font(.system(size: 10))
+                            .monospacedDigit()
+                            .foregroundStyle(.tertiary)
+                    }
                 }
                 nativeChartBars(height: 26)
             }
@@ -361,17 +384,34 @@ struct GeminiBurnWidgetView: View {
                         .background(.quaternary.opacity(0.6), in: Capsule())
                 }
 
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(entry.isConnected ? .green : .secondary)
-                        .frame(width: 6, height: 6)
-                    Text(entry.isConnected ? "Monitoring" : "Offline")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(entry.isConnected ? .green : .secondary)
+                if let hist = selectedHistoryDay {
+                    Link(destination: URL(string: "geminiburn://day/today")!) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(.caption2.weight(.semibold))
+                            Text("Histórico • \(hist.label) \(hist.dateShort ?? "")")
+                                .font(.caption.weight(.semibold))
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.caption2)
+                        }
+                        .foregroundStyle(.blue)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.blue.opacity(0.14), in: Capsule())
+                    }
+                } else {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(entry.isConnected ? .green : .secondary)
+                            .frame(width: 6, height: 6)
+                        Text(entry.isConnected ? "Monitoring" : "Offline")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(entry.isConnected ? .green : .secondary)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background((entry.isConnected ? Color.green : Color.secondary).opacity(0.14), in: Capsule())
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background((entry.isConnected ? Color.green : Color.secondary).opacity(0.14), in: Capsule())
 
                 Text(entry.stats.updatedAt)
                     .font(.caption)
@@ -381,31 +421,59 @@ struct GeminiBurnWidgetView: View {
 
             // 4 KPI Cards Row
             HStack(spacing: 8) {
-                let perf = entry.stats.performance
-                kpiTile(
-                    title: "Output Speed",
-                    value: perf != nil ? "\(String(format: "%.1f", perf!.outputSpeedTokS))" : "\(entry.stats.pace.reqsHour)",
-                    unit: perf != nil ? "tok/s" : "req/h",
-                    accent: .red
-                )
-                kpiTile(
-                    title: "Avg Speed",
-                    value: perf != nil ? "\(String(format: "%.1f", perf!.avgSpeedTokS))" : "\(entry.stats.today.reqs)",
-                    unit: perf != nil ? "tok/s" : "reqs",
-                    accent: .blue
-                )
-                kpiTile(
-                    title: "Step Cost",
-                    value: perf != nil ? "$\(String(format: "%.3f", perf!.stepCostUsd))" : entry.stats.today.totalTokensFmt,
-                    unit: perf != nil ? "hoje $\(String(format: "%.2f", perf!.todayCostUsd))" : "tokens",
-                    accent: .primary
-                )
-                kpiTile(
-                    title: "Cota Diária",
-                    value: "\(entry.stats.today.reqs)/\(entry.stats.today.limit)",
-                    unit: "\(String(format: "%.1f", entry.stats.today.pct))%",
-                    accent: statusColor
-                )
+                if let hist = selectedHistoryDay {
+                    let histPct = hist.pct ?? 0.0
+                    kpiTile(
+                        title: "Tokens (\(hist.label))",
+                        value: hist.tokensFmt,
+                        unit: hist.dateShort ?? "",
+                        accent: .blue
+                    )
+                    kpiTile(
+                        title: "Entrada / Saída",
+                        value: hist.tokensInFmt ?? "0",
+                        unit: "out \(hist.tokensOutFmt ?? "0")",
+                        accent: .teal
+                    )
+                    kpiTile(
+                        title: "Custo (\(hist.label))",
+                        value: "$\(String(format: "%.2f", hist.costUsd ?? 0))",
+                        unit: "\(hist.reqs) reqs",
+                        accent: .primary
+                    )
+                    kpiTile(
+                        title: "Cota Diária",
+                        value: "\(hist.reqs)/\(entry.stats.today.limit)",
+                        unit: "\(String(format: "%.1f", histPct))%",
+                        accent: quotaColor(for: histPct)
+                    )
+                } else {
+                    let perf = entry.stats.performance
+                    kpiTile(
+                        title: "Output Speed",
+                        value: perf != nil ? "\(String(format: "%.1f", perf!.outputSpeedTokS))" : "\(entry.stats.pace.reqsHour)",
+                        unit: perf != nil ? "tok/s" : "req/h",
+                        accent: .red
+                    )
+                    kpiTile(
+                        title: "Avg Speed",
+                        value: perf != nil ? "\(String(format: "%.1f", perf!.avgSpeedTokS))" : "\(entry.stats.today.reqs)",
+                        unit: perf != nil ? "tok/s" : "reqs",
+                        accent: .blue
+                    )
+                    kpiTile(
+                        title: "Step Cost",
+                        value: perf != nil ? "$\(String(format: "%.3f", perf!.stepCostUsd))" : entry.stats.today.totalTokensFmt,
+                        unit: perf != nil ? "hoje $\(String(format: "%.2f", perf!.todayCostUsd))" : "tokens",
+                        accent: .primary
+                    )
+                    kpiTile(
+                        title: "Cota Diária",
+                        value: "\(entry.stats.today.reqs)/\(entry.stats.today.limit)",
+                        unit: "\(String(format: "%.1f", entry.stats.today.pct))%",
+                        accent: statusColor
+                    )
+                }
             }
 
             // Main 2-Column Body
@@ -459,15 +527,27 @@ struct GeminiBurnWidgetView: View {
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("Últimos 7 dias")
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            let maxReqs = max(entry.stats.sparkline.map(\.reqs).max() ?? 0, 10)
-                            Text("pico: \(maxReqs) reqs")
-                                .font(.caption2)
-                                .monospacedDigit()
-                                .foregroundStyle(.tertiary)
+                            if let hist = selectedHistoryDay {
+                                Text("\(hist.label) (\(hist.dateShort ?? hist.date))")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.blue)
+                                Spacer()
+                                Text("\(hist.reqs) reqs • \(hist.tokensFmt) • $\(String(format: "%.2f", hist.costUsd ?? 0))")
+                                    .font(.caption2.weight(.medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(.blue)
+                                    .lineLimit(1)
+                            } else {
+                                Text("Últimos 7 dias")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                let maxReqs = max(entry.stats.sparkline.map(\.reqs).max() ?? 0, 10)
+                                Text("pico: \(maxReqs) reqs")
+                                    .font(.caption2)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.tertiary)
+                            }
                         }
                         nativeChartBars(height: 36)
                     }
@@ -626,19 +706,33 @@ struct GeminiBurnWidgetView: View {
                 ForEach(days) { day in
                     let ratio = CGFloat(day.reqs) / CGFloat(maxReqs)
                     let barH = max(3, ratio * height)
-                    VStack(spacing: 3) {
-                        Spacer(minLength: 0)
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(day.isToday ? AnyShapeStyle(statusColor) : AnyShapeStyle(.quaternary))
-                            .frame(height: barH)
-                            .widgetAccentable(day.isToday)
-                        Text(day.label)
-                            .font(.system(size: 9, weight: day.isToday ? .semibold : .regular))
-                            .foregroundStyle(day.isToday ? .primary : .secondary)
-                            .minimumScaleFactor(0.65)
-                            .lineLimit(1)
+                    let isSelected = selectedHistoryDay?.date == day.date
+                    let hasHistorySelection = selectedHistoryDay != nil
+                    let barFill: AnyShapeStyle = isSelected
+                        ? AnyShapeStyle(Color.blue)
+                        : (day.isToday
+                            ? AnyShapeStyle(hasHistorySelection ? statusColor.opacity(0.45) : statusColor)
+                            : AnyShapeStyle(.quaternary))
+                    let labelColor: Color = isSelected ? .blue : (day.isToday ? .primary : .secondary)
+                    let labelWeight: Font.Weight = (isSelected || day.isToday) ? .semibold : .regular
+                    let targetURL = URL(string: "geminiburn://day/\(day.isToday ? "today" : day.date)")!
+
+                    Link(destination: targetURL) {
+                        VStack(spacing: 3) {
+                            Spacer(minLength: 0)
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(barFill)
+                                .frame(height: barH)
+                                .widgetAccentable(isSelected || (day.isToday && !hasHistorySelection))
+                            Text(day.label)
+                                .font(.system(size: 9, weight: labelWeight))
+                                .foregroundStyle(labelColor)
+                                .minimumScaleFactor(0.65)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity)
                 }
             }
         }

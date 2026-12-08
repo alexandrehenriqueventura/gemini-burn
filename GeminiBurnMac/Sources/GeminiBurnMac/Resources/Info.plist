@@ -37,5 +37,18 @@
     </dict>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>CFBundleURLName</key>
+            <string>com.geminiburn.mac.url</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>geminiburn</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>

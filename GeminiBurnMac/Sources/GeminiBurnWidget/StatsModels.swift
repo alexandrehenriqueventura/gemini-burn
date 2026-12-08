@@ -12,6 +12,7 @@ struct StatsResponse: Codable {
     let quotas: QuotasStats?
     let performance: PerformanceStats?
     let sparkline: [SparklineDay]
+    let selectedDay: String?
 
     enum CodingKeys: String, CodingKey {
         case status
@@ -19,6 +20,7 @@ struct StatsResponse: Codable {
         case today, week, pace, session
         case contextWindow = "context_window"
         case quotas, performance, sparkline
+        case selectedDay = "selected_day"
     }
 }
 
@@ -161,14 +163,23 @@ struct SessionStats: Codable {
 struct SparklineDay: Codable, Identifiable {
     var id: String { date }
     let date: String
+    let dateShort: String?
     let label: String
     let reqs: Int
     let tokensFmt: String
+    let tokensInFmt: String?
+    let tokensOutFmt: String?
+    let costUsd: Double?
+    let pct: Double?
     let isToday: Bool
 
     enum CodingKeys: String, CodingKey {
-        case date, label, reqs
+        case date, label, reqs, pct
+        case dateShort = "date_short"
         case tokensFmt = "tokens_fmt"
+        case tokensInFmt = "tokens_in_fmt"
+        case tokensOutFmt = "tokens_out_fmt"
+        case costUsd = "cost_usd"
         case isToday = "is_today"
     }
 }
@@ -203,14 +214,15 @@ struct BurnEntry: TimelineEntry {
             ),
             performance: PerformanceStats(outputSpeedTokS: 52.4, avgSpeedTokS: 148.2, stepCostUsd: 0.018, todayCostUsd: 1.42, stepsCount: 179),
             sparkline: [
-                SparklineDay(date: "d1", label: "Qui", reqs: 80, tokensFmt: "640K", isToday: false),
-                SparklineDay(date: "d2", label: "Sex", reqs: 45, tokensFmt: "320K", isToday: false),
-                SparklineDay(date: "d3", label: "Sáb", reqs: 110, tokensFmt: "890K", isToday: false),
-                SparklineDay(date: "d4", label: "Dom", reqs: 165, tokensFmt: "1.4M", isToday: false),
-                SparklineDay(date: "d5", label: "Seg", reqs: 92, tokensFmt: "780K", isToday: false),
-                SparklineDay(date: "d6", label: "Ter", reqs: 30, tokensFmt: "210K", isToday: false),
-                SparklineDay(date: "d7", label: "Hoje", reqs: 142, tokensFmt: "1.24M", isToday: true),
-            ]
+                SparklineDay(date: "2026-12-02", dateShort: "02/12", label: "Qui", reqs: 80, tokensFmt: "640K", tokensInFmt: "520K", tokensOutFmt: "120K", costUsd: 0.42, pct: 16.0, isToday: false),
+                SparklineDay(date: "2026-12-03", dateShort: "03/12", label: "Sex", reqs: 45, tokensFmt: "320K", tokensInFmt: "260K", tokensOutFmt: "60K", costUsd: 0.21, pct: 9.0, isToday: false),
+                SparklineDay(date: "2026-12-04", dateShort: "04/12", label: "Sáb", reqs: 110, tokensFmt: "890K", tokensInFmt: "740K", tokensOutFmt: "150K", costUsd: 0.65, pct: 22.0, isToday: false),
+                SparklineDay(date: "2026-12-05", dateShort: "05/12", label: "Dom", reqs: 165, tokensFmt: "1.4M", tokensInFmt: "1.2M", tokensOutFmt: "200K", costUsd: 1.05, pct: 33.0, isToday: false),
+                SparklineDay(date: "2026-12-06", dateShort: "06/12", label: "Seg", reqs: 92, tokensFmt: "780K", tokensInFmt: "650K", tokensOutFmt: "130K", costUsd: 0.54, pct: 18.4, isToday: false),
+                SparklineDay(date: "2026-12-07", dateShort: "07/12", label: "Ter", reqs: 30, tokensFmt: "210K", tokensInFmt: "170K", tokensOutFmt: "40K", costUsd: 0.14, pct: 6.0, isToday: false),
+                SparklineDay(date: "2026-12-08", dateShort: "08/12", label: "Hoje", reqs: 142, tokensFmt: "1.24M", tokensInFmt: "1.10M", tokensOutFmt: "140K", costUsd: 1.42, pct: 28.4, isToday: true),
+            ],
+            selectedDay: nil
         ),
         isConnected: true
     )
@@ -227,7 +239,8 @@ struct BurnEntry: TimelineEntry {
             contextWindow: nil,
             quotas: nil,
             performance: nil,
-            sparkline: []
+            sparkline: [],
+            selectedDay: nil
         ),
         isConnected: false
     )

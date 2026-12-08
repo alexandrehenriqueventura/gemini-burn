@@ -8,8 +8,9 @@ import os
 import glob
 import json
 import re
+import threading
 from datetime import datetime, timezone, timedelta
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
 from . import tracker
 
@@ -31,6 +32,28 @@ DEFAULT_CONFIG = {
 
 # Cache de arquivos para leitura incremental rápida
 _FILE_CACHE: Dict[str, Dict[str, Any]] = {}
+
+# Dia selecionado no histórico de 7 dias (None = Hoje / ao vivo)
+_SELECTED_DAY_LOCK = threading.Lock()
+_SELECTED_DAY: Optional[str] = None
+
+
+def get_selected_day() -> Optional[str]:
+    with _SELECTED_DAY_LOCK:
+        return _SELECTED_DAY
+
+
+def set_selected_day(date_str: Optional[str]) -> Optional[str]:
+    global _SELECTED_DAY
+    today_key = datetime.now().astimezone().strftime("%Y-%m-%d")
+    cleaned = (date_str or "").strip()
+    with _SELECTED_DAY_LOCK:
+        if not cleaned or cleaned.lower() == "today" or cleaned == today_key:
+            _SELECTED_DAY = None
+        elif re.fullmatch(r"\d{4}-\d{2}-\d{2}", cleaned):
+            # Toggle: clicar no mesmo dia volta para Hoje
+            _SELECTED_DAY = None if _SELECTED_DAY == cleaned else cleaned
+        return _SELECTED_DAY
 
 def load_config() -> Dict[str, Any]:
     os.makedirs(CONFIG_DIR, exist_ok=True)
@@ -340,10 +363,11 @@ def collect_metrics() -> Dict[str, Any]:
                 weekly_cost += ev_cost
 
             if d_str not in daily_map:
-                daily_map[d_str] = {"reqs": 0, "tokens_in": 0, "tokens_out": 0}
+                daily_map[d_str] = {"reqs": 0, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0}
             daily_map[d_str]["reqs"] += 1
             daily_map[d_str]["tokens_in"] += ev["tokens_in"]
             daily_map[d_str]["tokens_out"] += ev["tokens_out"]
+            daily_map[d_str]["cost_usd"] += ev_cost
 
             if w_str not in weekly_map:
                 weekly_map[w_str] = {"reqs": 0, "tokens_in": 0, "tokens_out": 0}
@@ -358,10 +382,11 @@ def collect_metrics() -> Dict[str, Any]:
         api_summary = tracker.get_api_calls_summary()
         for d_str, val in api_summary["daily"].items():
             if d_str not in daily_map:
-                daily_map[d_str] = {"reqs": 0, "tokens_in": 0, "tokens_out": 0}
+                daily_map[d_str] = {"reqs": 0, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0}
             daily_map[d_str]["reqs"] += val["reqs"]
             daily_map[d_str]["tokens_in"] += val["tokens_in"]
             daily_map[d_str]["tokens_out"] += val["tokens_out"]
+            daily_map[d_str]["cost_usd"] += float(val.get("cost_usd", 0.0))
 
         for w_str, val in api_summary["weekly"].items():
             if w_str not in weekly_map:
@@ -388,14 +413,23 @@ def collect_metrics() -> Dict[str, Any]:
         target_day = now_local - timedelta(days=i)
         t_key = target_day.strftime("%Y-%m-%d")
         day_weekday = days_labels[target_day.weekday()]
-        day_stat = daily_map.get(t_key, {"reqs": 0, "tokens_in": 0, "tokens_out": 0})
+        day_stat = daily_map.get(t_key, {"reqs": 0, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0})
         is_today = (i == 0)
+        d_in = day_stat["tokens_in"]
+        d_out = day_stat["tokens_out"]
+        d_total = d_in + d_out
+        d_pct = min(100.0, round((day_stat["reqs"] / max(1, daily_req_limit)) * 100, 1))
         last_7_days.append({
             "date": t_key,
+            "date_short": target_day.strftime("%d/%m"),
             "label": "Hoje" if is_today else day_weekday,
             "reqs": day_stat["reqs"],
-            "tokens": day_stat["tokens_in"] + day_stat["tokens_out"],
-            "tokens_fmt": format_tokens(day_stat["tokens_in"] + day_stat["tokens_out"]),
+            "tokens": d_total,
+            "tokens_fmt": format_tokens(d_total),
+            "tokens_in_fmt": format_tokens(d_in),
+            "tokens_out_fmt": format_tokens(d_out),
+            "cost_usd": round(day_stat.get("cost_usd", 0.0), 2),
+            "pct": d_pct,
             "is_today": is_today
         })
 
@@ -539,6 +573,7 @@ def collect_metrics() -> Dict[str, Any]:
             "steps_count": steps_count
         },
         "sparkline": last_7_days,
+        "selected_day": get_selected_day(),
         "config": config
     }
 

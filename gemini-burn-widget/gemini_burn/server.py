@@ -10,7 +10,7 @@ import time
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from typing import Optional
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs
 
 from . import parser, tracker
 
@@ -61,7 +61,9 @@ class GeminiBurnHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if self.path == "/" or self.path == "/index.html":
+        parsed_url = urlparse(self.path)
+        route = parsed_url.path
+        if route == "/" or route == "/index.html":
             html_path = os.path.join(TEMPLATES_DIR, "index.html")
             if os.path.exists(html_path):
                 with open(html_path, "rb") as f:
@@ -76,9 +78,14 @@ class GeminiBurnHandler(BaseHTTPRequestHandler):
                 self.send_response(404)
                 self.end_headers()
                 self.wfile.write(b"HTML template not found")
-        elif self.path == "/api/stats":
+        elif route == "/api/stats":
             metrics = parser.collect_metrics()
             self.send_json(metrics)
+        elif route == "/api/select-day":
+            qs = parse_qs(parsed_url.query)
+            date_param = (qs.get("date") or [""])[0]
+            selected = parser.set_selected_day(date_param)
+            self.send_json({"status": "ok", "selected_day": selected})
         else:
             self.send_response(404)
             self.end_headers()
@@ -100,6 +107,9 @@ class GeminiBurnHandler(BaseHTTPRequestHandler):
         if self.path == "/api/config":
             saved = parser.save_config(payload)
             self.send_json({"status": "ok", "config": saved})
+        elif self.path == "/api/select-day":
+            selected = parser.set_selected_day(payload.get("date"))
+            self.send_json({"status": "ok", "selected_day": selected})
         elif self.path == "/api/hide":
             if _WINDOW_CONTROLLER and "hide" in _WINDOW_CONTROLLER:
                 _WINDOW_CONTROLLER["hide"]()
