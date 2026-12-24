@@ -1,10 +1,11 @@
-name: Build Windows 11 Widget (.exe)
+name: Build & Release (Windows 11 & macOS)
 
 on:
   push:
     branches: ["main"]
     paths:
       - "GeminiBurnWin/**"
+      - "GeminiBurnMac/**"
       - "gemini-burn-widget/**"
       - ".github/workflows/build-windows.yml"
     tags:
@@ -16,6 +17,7 @@ permissions:
 
 jobs:
   build-windows:
+    name: Build Windows 11 (.exe)
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -28,17 +30,68 @@ jobs:
 
       - name: Build GeminiBurn.exe
         shell: pwsh
-        run: .\GeminiBurnWin\build.ps1
+        run: |
+          .\GeminiBurnWin\build.ps1
+          Copy-Item "GeminiBurnWin\dist\GeminiBurn.exe" "GeminiBurnWin\dist\gemini-burn-windows-x64.exe"
 
-      - name: Upload Windows executable artifact
+      - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GeminiBurn-Windows11-x64
-          path: GeminiBurnWin/dist/GeminiBurn.exe
+          name: gemini-burn-windows
+          path: GeminiBurnWin/dist/gemini-burn-windows-x64.exe
           if-no-files-found: error
 
-      - name: Attach executable to GitHub Release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+  build-macos:
+    name: Build macOS 14+ (Universal .zip)
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Universal macOS app & WidgetKit extension
+        run: |
+          bash GeminiBurnMac/build.sh --universal
+          ditto -c -k --sequesterRsrc --keepParent \
+            GeminiBurnMac/.build/gemini-burn.app \
+            GeminiBurnMac/.build/gemini-burn-macos-universal.zip
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gemini-burn-macos
+          path: GeminiBurnMac/.build/gemini-burn-macos-universal.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: gemini-burn-windows
+          path: release-assets
+
+      - name: Download macOS artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: gemini-burn-macos
+          path: release-assets
+
+      - name: Create Release with separate Windows & macOS downloads
         uses: softprops/action-gh-release@v2
         with:
-          files: GeminiBurnWin/dist/GeminiBurn.exe
+          name: "Gemini Burn ${{ github.ref_name }}"
+          body: |
+            ## Downloads
+
+            ### Windows 11 (x64)
+            - **`gemini-burn-windows-x64.exe`** — Widget flutuante nativo (Edge WebView2 + System Tray + barras clicáveis dos últimos 7 dias).
+
+            ### macOS 14+ (Apple Silicon & Intel Universal)
+            - **`gemini-burn-macos-universal.zip`** — App nativo + extensão WidgetKit (Small, Medium, Large e Extra Large com barras clicáveis dos últimos 7 dias).
+          files: |
+            release-assets/gemini-burn-windows-x64.exe
+            release-assets/gemini-burn-macos-universal.zip
