@@ -78,6 +78,21 @@ class GeminiBurnHandler(BaseHTTPRequestHandler):
                 self.send_response(404)
                 self.end_headers()
                 self.wfile.write(b"HTML template not found")
+        elif route == "/desktop" or route == "/desktop_widget.html":
+            html_path = os.path.join(TEMPLATES_DIR, "desktop_widget.html")
+            if os.path.exists(html_path):
+                with open(html_path, "rb") as f:
+                    content = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(content)))
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                self.wfile.write(content)
+            else:
+                self.send_response(404)
+                self.end_headers()
+                self.wfile.write(b"Desktop widget template not found")
         elif route == "/api/stats":
             metrics = parser.collect_metrics()
             self.send_json(metrics)

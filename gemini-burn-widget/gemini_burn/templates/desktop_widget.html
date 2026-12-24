@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini Burn</title>
+  <style>
+    :root {
+      --bg: #f6f6f7;
+      --surface: #ececee;
+      --surface-hover: #e2e2e6;
+      --border: rgba(0, 0, 0, 0.08);
+      --divider: rgba(0, 0, 0, 0.09);
+      --text-primary: #141416;
+      --text-secondary: #5c5c63;
+      --text-tertiary: #8c8c94;
+      --green: #18a957;
+      --green-bg: rgba(24, 169, 87, 0.14);
+      --blue: #007aff;
+      --blue-bg: rgba(0, 122, 255, 0.14);
+      --red: #e53935;
+      --orange: #f59e0b;
+      --teal: #14b8a6;
+      --purple: #a855f7;
+      --bar-muted: #d4d4d8;
+      --bar-muted-hover: #b8b8c0;
+      --track: rgba(0, 0, 0, 0.1);
+      --font-sans: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --font-mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1e1e21;
+        --surface: #2a2a2f;
+        --surface-hover: #34343b;
+        --border: rgba(255, 255, 255, 0.09);
+        --divider: rgba(255, 255, 255, 0.1);
+        --text-primary: #f5f5f7;
+        --text-secondary: #a1a1aa;
+        --text-tertiary: #71717a;
+        --green: #30d158;
+        --green-bg: rgba(48, 209, 88, 0.16);
+        --blue: #0a84ff;
+        --blue-bg: rgba(10, 132, 255, 0.18);
+        --red: #ff453a;
+        --orange: #ff9f0a;
+        --teal: #2dd4bf;
+        --purple: #c084fc;
+        --bar-muted: #3f3f46;
+        --bar-muted-hover: #52525b;
+        --track: rgba(255, 255, 255, 0.12);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .card {
+      width: 100%;
+      height: 100%;
+      padding: 14px 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    /* Top Bar (draggable via pywebview-drag-region) */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: grab;
+      flex-shrink: 0;
+    }
+
+    .brand:active { cursor: grabbing; }
+
+    .flame {
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .conv {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--text-secondary);
+    }
+
+    .spacer { flex: 1; height: 20px; cursor: grab; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      border: none;
+      background: var(--surface);
+      color: var(--text-secondary);
+    }
+
+    .pill.monitoring {
+      background: var(--green-bg);
+      color: var(--green);
+    }
+
+    .pill.offline {
+      background: var(--surface);
+      color: var(--text-tertiary);
+    }
+
+    .pill.history {
+      background: var(--blue-bg);
+      color: var(--blue);
+      cursor: pointer;
+    }
+
+    .pill.history:hover {
+      filter: brightness(0.95);
+    }
+
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .updated {
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-tertiary);
+    }
+
+    .win-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: 2px;
+    }
+
+    .win-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .win-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    .win-btn.active {
+      background: var(--blue-bg);
+      color: var(--blue);
+    }
+
+    /* 4 KPI Cards Row */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .kpi {
+      background: var(--surface);
+      border-radius: 10px;
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .kpi-title {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kpi-row {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .kpi-value {
+      font-size: 18px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+      white-space: nowrap;
+    }
+
+    .kpi-unit {
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .c-red { color: var(--red); }
+    .c-blue { color: var(--blue); }
+    .c-green { color: var(--green); }
+    .c-orange { color: var(--orange); }
+    .c-teal { color: var(--teal); }
+    .c-primary { color: var(--text-primary); }
+
+    /* Main 2-Column Body */
+    .main-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1px 1fr;
+      gap: 14px;
+      min-height: 0;
+    }
+
+    .v-divider {
+      background: var(--divider);
+      width: 1px;
+      height: 100%;
+    }
+
+    .h-divider {
+      background: var(--divider);
+      height: 1px;
+      width: 100%;
+      margin: 2px 0;
+    }
+
+    .col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+    }
+
+    .section-title {
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .section-sub {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Segmented Context Bar */
+    .seg-bar {
+      height: 7px;
+      width: 100%;
+      background: var(--track);
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      gap: 1px;
+    }
+
+    .seg { height: 100%; }
+
+    .breakdown-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px 14px;
+      margin-top: 2px;
+    }
+
+    .bd-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      min-width: 0;
+    }
+
+    .bd-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .bd-label {
+      color: var(--text-secondary);
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bd-val {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    .col-footer {
+      margin-top: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Quotas */
+    .quota-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .quota-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .quota-label {
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .quota-meta {
+      font-size: 10px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .progress-track {
+      height: 5px;
+      width: 100%;
+      background: var(--track);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    /* Clickable 7-Day Sparkline */
+    .spark-wrap {
+      margin-top: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .spark-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .spark-bars {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 5px;
+      height: 58px;
+      align-items: end;
+    }
+
+    .bar-col {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      padding: 0;
+      border-radius: 4px;
+    }
+
+    .bar-rect {
+      width: 100%;
+      min-height: 4px;
+      border-radius: 4px;
+      background: var(--bar-muted);
+      transition: transform 0.15s ease, background 0.15s ease, height 0.25s ease;
+    }
+
+    .bar-col:hover .bar-rect {
+      background: var(--bar-muted-hover);
+      transform: translateY(-1px);
+    }
+
+    .bar-col.is-today .bar-rect {
+      background: var(--green);
+    }
+
+    .bar-col.is-today.dimmed .bar-rect {
+      background: var(--green);
+      opacity: 0.45;
+    }
+
+    .bar-col.is-selected .bar-rect {
+      background: var(--blue);
+    }
+
+    .bar-label {
+      font-size: 9.5px;
+      color: var(--text-secondary);
+      line-height: 1;
+    }
+
+    .bar-col.is-today .bar-label {
+      color: var(--text-primary);
+      font-weight: 700;
+    }
+
+    .bar-col.is-selected .bar-label {
+      color: var(--blue);
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <!-- Top Bar -->
+    <div class="top-bar">
+      <div class="brand pywebview-drag-region" title="Arraste para mover o widget">
+        <span class="flame" id="flameIcon">🔥</span>
+        <span class="title">Gemini Burn</span>
+        <span class="conv" id="convShort">• idle</span>
+      </div>
+
+      <div class="spacer pywebview-drag-region"></div>
+
+      <span class="pill" id="stepsPill">Steps (0)</span>
+      <button class="pill monitoring" id="statusPill" title="Status / Voltar para Hoje">
+        <span class="dot"></span>
+        <span id="statusText">Monitoring</span>
+      </button>
+      <span class="updated" id="updatedAt">--:--:--</span>
+
+      <div class="win-controls">
+        <button class="win-btn" id="pinBtn" title="Sempre no topo">📌</button>
+        <button class="win-btn" id="hideBtn" title="Minimizar para a bandeja">—</button>
+      </div>
+    </div>
+
+    <!-- 4 KPI Tiles -->
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-title" id="kpi1Title">Output Speed</div>
+        <div class="kpi-row">
+          <span class="kpi-value c-red" id="kpi1Val">0.0</span>
+          <span class="kpi-unit" id="kpi1Unit">tok/s</span>
+        </div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-title" id="kpi2Title">Avg Speed</div>
+        <div class="kpi-row">
+          <span class="kpi-value c-blue" id="kpi2Val">0.0</span>
+          <span class="kpi-unit" id="kpi2Unit">tok/s</span>
+        </div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-title" id="kpi3Title">Step Cost</div>
+        <div class="kpi-row">
+          <span class="kpi-value c-primary" id="kpi3Val">$0.000</span>
+          <span class="kpi-unit" id="kpi3Unit">hoje $0.00</span>
+        </div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-title" id="kpi4Title">Cota Diária</div>
+        <div class="kpi-row">
+          <span class="kpi-value c-green" id="kpi4Val">0/500</span>
+          <span class="kpi-unit" id="kpi4Unit">0.0%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main 2-Column Body -->
+    <div class="main-grid">
+      <!-- Left: Context Window -->
+      <div class="col">
+        <div class="section-head">
+          <span class="section-title">Context Window</span>
+          <span class="section-sub" id="ctxHeader">0 / 512.0K (0.0%)</span>
+        </div>
+
+        <div class="seg-bar">
+          <div class="seg" id="segAssistant" style="background: var(--blue); width: 0%;"></div>
+          <div class="seg" id="segTools" style="background: var(--teal); width: 0%;"></div>
+          <div class="seg" id="segUser" style="background: var(--purple); width: 0%;"></div>
+          <div class="seg" id="segSystem" style="background: var(--orange); width: 0%;"></div>
+        </div>
+
+        <div class="breakdown-grid">
+          <div class="bd-row">
+            <span class="bd-dot" style="background: var(--blue);"></span>
+            <span class="bd-label">Assistant</span>
+            <span class="bd-val" id="bdAssistant">0</span>
+          </div>
+          <div class="bd-row">
+            <span class="bd-dot" style="background: var(--purple);"></span>
+            <span class="bd-label">User Input</span>
+            <span class="bd-val" id="bdUser">0</span>
+          </div>
+          <div class="bd-row">
+            <span class="bd-dot" style="background: var(--teal);"></span>
+            <span class="bd-label">Tool Results</span>
+            <span class="bd-val" id="bdTools">0</span>
+          </div>
+          <div class="bd-row">
+            <span class="bd-dot" style="background: var(--orange);"></span>
+            <span class="bd-label">Cache Hit</span>
+            <span class="bd-val" id="bdCache">0%</span>
+          </div>
+        </div>
+
+        <div class="col-footer">
+          <span id="modelName">Gemini</span>
+          <span id="toolsCount">0 tools</span>
+        </div>
+      </div>
+
+      <div class="v-divider"></div>
+
+      <!-- Right: Quotas + Clickable 7-Day Bars -->
+      <div class="col">
+        <div class="section-head">
+          <span class="section-title">Quotas Disponíveis</span>
+          <span class="section-sub">Google AI</span>
+        </div>
+
+        <div class="quota-item">
+          <div class="quota-head">
+            <span class="quota-label" id="q5hLabel">5h (Gemini) • 0 ($0.00)</span>
+            <span class="quota-meta" id="q5hMeta">Reset 5h 0m • 0.0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="q5hBar" style="width: 0%; background: var(--blue);"></div>
+          </div>
+        </div>
+
+        <div class="quota-item">
+          <div class="quota-head">
+            <span class="quota-label" id="qWeekLabel">Semanal (Gemini) • 0 ($0.00)</span>
+            <span class="quota-meta" id="qWeekMeta">Reset 7d 0h • 0.0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="qWeekBar" style="width: 0%; background: var(--blue);"></div>
+          </div>
+        </div>
+
+        <div class="h-divider"></div>
+
+        <div class="spark-wrap">
+          <div class="spark-head">
+            <span id="sparkLeft" style="color: var(--text-secondary); font-weight: 600;">Últimos 7 dias</span>
+            <span id="sparkRight" style="color: var(--text-tertiary);">pico: 0 reqs</span>
+          </div>
+          <div class="spark-bars" id="sparkBars"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let lastData = null;
+
+    function quotaColorClass(pct) {
+      if (pct >= 70) return "c-red";
+      if (pct >= 50) return "c-orange";
+      return "c-green";
+    }
+
+    function quotaBarColor(pct) {
+      if (pct >= 80) return "var(--red)";
+      if (pct >= 50) return "var(--orange)";
+      return "var(--blue)";
+    }
+
+    async function selectDay(dateStr) {
+      try {
+        await fetch(`/api/select-day?date=${encodeURIComponent(dateStr)}`, { cache: "no-store" });
+        await fetchStats();
+      } catch (err) {
+        console.error("Erro ao selecionar dia:", err);
+      }
+    }
+
+    function render(data) {
+      lastData = data;
+      const spark = data.sparkline || [];
+      const selectedDate = data.selected_day || null;
+      const hist = selectedDate ? spark.find(d => d.date === selectedDate && !d.is_today) : null;
+
+      // Header
+      document.getElementById("convShort").textContent = `• ${data.session?.active_conv_short || "idle"}`;
+      document.getElementById("updatedAt").textContent = data.updated_at || "--:--:--";
+      document.getElementById("stepsPill").textContent = `Steps (${data.performance?.steps_count ?? 0})`;
+
+      const statusPill = document.getElementById("statusPill");
+      const statusText = document.getElementById("statusText");
+      if (hist) {
+        statusPill.className = "pill history";
+        statusText.textContent = `Histórico • ${hist.label} ${hist.date_short || ""} ✕`;
+        statusPill.onclick = () => selectDay("today");
+      } else {
+        const online = data.status === "connected";
+        statusPill.className = `pill ${online ? "monitoring" : "offline"}`;
+        statusText.textContent = online ? "Monitoring" : "Offline";
+        statusPill.onclick = null;
+      }
+
+      // 4 KPI Cards
+      const k1T = document.getElementById("kpi1Title");
+      const k1V = document.getElementById("kpi1Val");
+      const k1U = document.getElementById("kpi1Unit");
+      const k2T = document.getElementById("kpi2Title");
+      const k2V = document.getElementById("kpi2Val");
+      const k2U = document.getElementById("kpi2Unit");
+      const k3T = document.getElementById("kpi3Title");
+      const k3V = document.getElementById("kpi3Val");
+      const k3U = document.getElementById("kpi3Unit");
+      const k4V = document.getElementById("kpi4Val");
+      const k4U = document.getElementById("kpi4Unit");
+
+      if (hist) {
+        const hPct = Number(hist.pct || 0);
+        k1T.textContent = `Tokens (${hist.label})`;
+        k1V.className = "kpi-value c-blue";
+        k1V.textContent = hist.tokens_fmt || "0";
+        k1U.textContent = hist.date_short || "";
+
+        k2T.textContent = "Entrada / Saída";
+        k2V.className = "kpi-value c-teal";
+        k2V.textContent = hist.tokens_in_fmt || "0";
+        k2U.textContent = `out ${hist.tokens_out_fmt || "0"}`;
+
+        k3T.textContent = `Custo (${hist.label})`;
+        k3V.className = "kpi-value c-primary";
+        k3V.textContent = `$${Number(hist.cost_usd || 0).toFixed(2)}`;
+        k3U.textContent = `${hist.reqs} reqs`;
+
+        k4V.className = `kpi-value ${quotaColorClass(hPct)}`;
+        k4V.textContent = `${hist.reqs}/${data.today?.limit ?? 500}`;
+        k4U.textContent = `${hPct.toFixed(1)}%`;
+      } else {
+        const perf = data.performance || {};
+        const today = data.today || {};
+        const pct = Number(today.pct || 0);
+
+        k1T.textContent = "Output Speed";
+        k1V.className = "kpi-value c-red";
+        k1V.textContent = Number(perf.output_speed_tok_s || 0).toFixed(1);
+        k1U.textContent = "tok/s";
+
+        k2T.textContent = "Avg Speed";
+        k2V.className = "kpi-value c-blue";
+        k2V.textContent = Number(perf.avg_speed_tok_s || 0).toFixed(1);
+        k2U.textContent = "tok/s";
+
+        k3T.textContent = "Step Cost";
+        k3V.className = "kpi-value c-primary";
+        k3V.textContent = `$${Number(perf.step_cost_usd || 0).toFixed(3)}`;
+        k3U.textContent = `hoje $${Number(perf.today_cost_usd || 0).toFixed(2)}`;
+
+        k4V.className = `kpi-value ${quotaColorClass(pct)}`;
+        k4V.textContent = `${today.reqs ?? 0}/${today.limit ?? 500}`;
+        k4U.textContent = `${pct.toFixed(1)}%`;
+      }
+
+      // Context Window
+      const ctx = data.context_window;
+      if (ctx) {
+        document.getElementById("ctxHeader").textContent =
+          `${ctx.used_fmt} / ${ctx.limit_fmt} (${Number(ctx.pct || 0).toFixed(1)}%)`;
+        const lim = Math.max(ctx.limit || 1, 1);
+        const b = ctx.breakdown || {};
+        document.getElementById("segAssistant").style.width = `${Math.min(100, ((b.assistant || 0) / lim) * 100)}%`;
+        document.getElementById("segTools").style.width = `${Math.min(100, ((b.tool_results || 0) / lim) * 100)}%`;
+        document.getElementById("segUser").style.width = `${Math.min(100, ((b.user_input || 0) / lim) * 100)}%`;
+        document.getElementById("segSystem").style.width = `${Math.min(100, ((b.system || 0) / lim) * 100)}%`;
+        document.getElementById("bdAssistant").textContent = b.assistant_fmt || "0";
+        document.getElementById("bdTools").textContent = b.tool_results_fmt || "0";
+        document.getElementById("bdUser").textContent = b.user_input_fmt || "0";
+        document.getElementById("bdCache").textContent = `${Math.round(ctx.cache_hit_pct || 0)}%`;
+      }
+
+      document.getElementById("modelName").textContent = data.session?.model || "Gemini";
+      document.getElementById("toolsCount").textContent = `${(data.session?.tools_count || 0).toLocaleString("pt-BR")} tools`;
+
+      // Quotas
+      const q5 = data.quotas?.five_hour;
+      if (q5) {
+        document.getElementById("q5hLabel").textContent = `5h (Gemini) • ${q5.tokens_fmt} ($${Number(q5.cost_usd || 0).toFixed(2)})`;
+        document.getElementById("q5hMeta").textContent = `Reset ${q5.resets_in} • ${Number(q5.pct || 0).toFixed(1)}%`;
+        const bar = document.getElementById("q5hBar");
+        bar.style.width = `${Math.min(100, Math.max(0, q5.pct || 0))}%`;
+        bar.style.background = quotaBarColor(q5.pct || 0);
+      }
+
+      const qw = data.quotas?.weekly;
+      if (qw) {
+        document.getElementById("qWeekLabel").textContent = `Semanal (Gemini) • ${qw.tokens_fmt} ($${Number(qw.cost_usd || 0).toFixed(2)})`;
+        document.getElementById("qWeekMeta").textContent = `Reset ${qw.resets_in} • ${Number(qw.pct || 0).toFixed(1)}%`;
+        const bar = document.getElementById("qWeekBar");
+        bar.style.width = `${Math.min(100, Math.max(0, qw.pct || 0))}%`;
+        bar.style.background = quotaBarColor(qw.pct || 0);
+      }
+
+      // 7-Day Clickable Bars
+      const maxReqs = Math.max(...spark.map(d => d.reqs || 0), 10);
+      const sparkLeft = document.getElementById("sparkLeft");
+      const sparkRight = document.getElementById("sparkRight");
+      if (hist) {
+        sparkLeft.textContent = `${hist.label} (${hist.date_short || hist.date})`;
+        sparkLeft.style.color = "var(--blue)";
+        sparkRight.textContent = `${hist.reqs} reqs • ${hist.tokens_fmt} • $${Number(hist.cost_usd || 0).toFixed(2)}`;
+        sparkRight.style.color = "var(--blue)";
+      } else {
+        sparkLeft.textContent = "Últimos 7 dias";
+        sparkLeft.style.color = "var(--text-secondary)";
+        sparkRight.textContent = `pico: ${maxReqs} reqs`;
+        sparkRight.style.color = "var(--text-tertiary)";
+      }
+
+      const barsEl = document.getElementById("sparkBars");
+      barsEl.innerHTML = "";
+      for (const day of spark) {
+        const btn = document.createElement("button");
+        const isSel = hist && hist.date === day.date;
+        btn.className = "bar-col"
+          + (day.is_today ? " is-today" : "")
+          + (day.is_today && hist ? " dimmed" : "")
+          + (isSel ? " is-selected" : "");
+        btn.title = `${day.label} (${day.date_short || day.date}): ${day.reqs} reqs • ${day.tokens_fmt} • $${Number(day.cost_usd || 0).toFixed(2)}`;
+        btn.onclick = () => selectDay(day.is_today ? "today" : day.date);
+
+        const rect = document.createElement("div");
+        rect.className = "bar-rect";
+        const ratio = (day.reqs || 0) / maxReqs;
+        rect.style.height = `${Math.max(4, Math.round(ratio * 42))}px`;
+
+        const lbl = document.createElement("span");
+        lbl.className = "bar-label";
+        lbl.textContent = day.label;
+
+        btn.appendChild(rect);
+        btn.appendChild(lbl);
+        barsEl.appendChild(btn);
+      }
+    }
+
+    async function fetchStats() {
+      try {
+        const res = await fetch("/api/stats", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        render(data);
+      } catch (err) {
+        document.getElementById("statusPill").className = "pill offline";
+        document.getElementById("statusText").textContent = "Offline";
+      }
+    }
+
+    // Window controls wired to pywebview JsApi
+    const pinBtn = document.getElementById("pinBtn");
+    const hideBtn = document.getElementById("hideBtn");
+
+    pinBtn.onclick = async () => {
+      if (window.pywebview?.api?.toggle_on_top) {
+        const active = await window.pywebview.api.toggle_on_top();
+        pinBtn.classList.toggle("active", Boolean(active));
+      }
+    };
+
+    hideBtn.onclick = () => {
+      if (window.pywebview?.api?.hide_to_tray) {
+        window.pywebview.api.hide_to_tray();
+      }
+    };
+
+    window.addEventListener("pywebviewready", async () => {
+      if (window.pywebview?.api?.get_on_top) {
+        const active = await window.pywebview.api.get_on_top();
+        pinBtn.classList.toggle("active", Boolean(active));
+      }
+    });
+
+    fetchStats();
+    setInterval(fetchStats, 2000);
+  </script>
+</body>
+</html>

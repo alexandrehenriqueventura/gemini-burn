@@ -11,6 +11,7 @@ Suporta modos:
 
 import sys
 import os
+import shutil
 import argparse
 import webbrowser
 import subprocess
@@ -29,15 +30,16 @@ def open_app_window(port: int):
     except Exception as e:
         print(f"[Info] GTK 4 direto indisponível ({e}). Tentando lançador de navegador...")
 
-    # 2. Fallback: Janela App do Chrome ou Brave
+    # 2. Fallback: Janela App do Edge, Chrome ou Brave (Linux / macOS / Windows)
     url = f"http://127.0.0.1:{port}/"
-    browsers = ["google-chrome", "brave-browser", "chromium-browser", "firefox"]
+    browsers = ["msedge", "google-chrome", "chrome", "brave-browser", "brave", "chromium-browser", "firefox"]
     for b in browsers:
-        if subprocess.run(["which", b], capture_output=True).returncode == 0:
+        exe = shutil.which(b)
+        if exe:
             if "firefox" in b:
-                subprocess.Popen([b, "--new-window", url])
+                subprocess.Popen([exe, "--new-window", url])
             else:
-                subprocess.Popen([b, f"--app={url}", "--window-size=360,560", "--window-position=50,50"])
+                subprocess.Popen([exe, f"--app={url}", "--window-size=360,560", "--window-position=50,50"])
             print(f"[Sucesso] Widget iniciado via {b} em modo janela compacta!")
             return
 

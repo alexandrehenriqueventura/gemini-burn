@@ -270,14 +270,25 @@ def collect_metrics() -> Dict[str, Any]:
     chars_per_tok = float(config.get("chars_per_token", 4.0))
     daily_req_limit = int(config.get("daily_request_limit", 500))
 
-    # 1. Localizar todos os diretórios brain do Antigravity (~/.gemini/*/brain)
-    brain_dirs = glob.glob(os.path.expanduser("~/.gemini/*/brain"))
-    for fallback_path in [
-        os.path.expanduser("~/.gemini/antigravity/brain"),
-        os.path.expanduser("~/.gemini/antigravity-ide/brain"),
-    ]:
-        if os.path.exists(fallback_path) and fallback_path not in brain_dirs:
-            brain_dirs.append(fallback_path)
+    # 1. Localizar todos os diretórios brain do Antigravity (~/.gemini/*/brain + caminhos Windows)
+    candidate_dirs = glob.glob(os.path.expanduser(os.path.join("~", ".gemini", "*", "brain")))
+    candidate_dirs += [
+        os.path.expanduser(os.path.join("~", ".gemini", "antigravity", "brain")),
+        os.path.expanduser(os.path.join("~", ".gemini", "antigravity-ide", "brain")),
+    ]
+    for env_var in ("USERPROFILE", "LOCALAPPDATA", "APPDATA"):
+        env_base = os.environ.get(env_var)
+        if env_base:
+            candidate_dirs += glob.glob(os.path.join(env_base, ".gemini", "*", "brain"))
+            candidate_dirs.append(os.path.join(env_base, ".gemini", "antigravity", "brain"))
+
+    brain_dirs: List[str] = []
+    seen_dirs = set()
+    for path in candidate_dirs:
+        norm = os.path.normpath(path)
+        if os.path.isdir(norm) and norm not in seen_dirs:
+            seen_dirs.add(norm)
+            brain_dirs.append(norm)
 
     # Mapear as conversas ativas/arquivadas unificadas
     conv_map: Dict[str, str] = {}

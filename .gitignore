@@ -24,6 +24,10 @@ __pycache__/
 venv/
 ENV/
 
+# Windows build artifacts
+GeminiBurnWin/build/
+GeminiBurnWin/dist/
+
 # Editors / IDEs
 .vscode/
 .idea/

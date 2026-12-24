@@ -1,0 +1,44 @@
+name: Build Windows 11 Widget (.exe)
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "GeminiBurnWin/**"
+      - "gemini-burn-widget/**"
+      - ".github/workflows/build-windows.yml"
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build GeminiBurn.exe
+        shell: pwsh
+        run: .\GeminiBurnWin\build.ps1
+
+      - name: Upload Windows executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GeminiBurn-Windows11-x64
+          path: GeminiBurnWin/dist/GeminiBurn.exe
+          if-no-files-found: error
+
+      - name: Attach executable to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: GeminiBurnWin/dist/GeminiBurn.exe
